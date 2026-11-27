@@ -22,6 +22,7 @@ import {
   ArrowRightIcon,
   ArrowSquareOutIcon,
   ReceiptIcon,
+  SparkleIcon,
 } from '@phosphor-icons/react'
 import _round from 'lodash/round'
 import React, {
@@ -106,6 +107,7 @@ import NoOrganisations from './components/NoOrganisations'
 import NoSharedProjects from './components/NoSharedProjects'
 import Organisations from './components/Organisations'
 import ProjectList from './components/ProjectList'
+import AISettings from './components/AISettings'
 import Socialisations from './components/Socialisations'
 import TwoFA from './components/TwoFA'
 import SettingsSidebar, {
@@ -124,6 +126,7 @@ const TAB_MAPPING = {
   INTERFACE: 'interface',
   COMMUNICATIONS: 'communications',
   LANGUAGE: 'language',
+  AI: 'ai',
   DANGER: 'danger',
 } as const
 
@@ -179,6 +182,14 @@ const getTabs = (t: typeof i18next.t): SettingsTabConfig<SettingsTab>[] =>
         iconColor: 'text-purple-500',
         description: t('profileSettings.languageDesc'),
         visible: true,
+      },
+      {
+        id: TAB_MAPPING.AI,
+        label: t('aiSettings.tab'),
+        icon: SparkleIcon,
+        iconColor: 'text-fuchsia-500',
+        description: t('aiSettings.tabDesc'),
+        visible: isSelfhosted,
       },
       {
         id: TAB_MAPPING.DANGER,
@@ -525,6 +536,11 @@ const UserSettings = () => {
         id: 'notifications',
         label: t('profileSettings.notifications'),
         tabIds: [TAB_MAPPING.COMMUNICATIONS],
+      },
+      {
+        id: 'ai',
+        label: t('aiSettings.tab'),
+        tabIds: [TAB_MAPPING.AI],
       },
     ],
     [t],
@@ -2922,6 +2938,19 @@ const UserSettings = () => {
                     />
                   </SettingsSection>
                 ) : null}
+              </>
+            ) : null}
+
+            {activeTab === TAB_MAPPING.AI && isSelfhosted && activeTabConfig ? (
+              <>
+                <TabHeader
+                  icon={activeTabConfig.icon}
+                  label={activeTabConfig.label}
+                  description={activeTabConfig.description}
+                  iconColorClass={activeTabConfig.iconColor}
+                />
+
+                <AISettings />
               </>
             ) : null}
 

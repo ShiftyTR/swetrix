@@ -2,9 +2,13 @@
 const { queriesRunner, dbName } = require('./setup')
 const { initialiseDatabase } = require('./initialise_database')
 const { createReceiptTable } = require('./selfhosted_2026_11_04_admin_idempotency')
+const { createAiChatTable } = require('./selfhosted_2026_11_27_ai_chat')
+const { createInstanceSettingTable } = require('./selfhosted_2026_11_27_instance_settings')
 
 const CLICKHOUSE_INIT_QUERIES = [
   createReceiptTable(dbName),
+  createAiChatTable(dbName),
+  createInstanceSettingTable(dbName),
 
   `CREATE TABLE IF NOT EXISTS ${dbName}.api_key (
     id String, userId String, name String, keyHash String,

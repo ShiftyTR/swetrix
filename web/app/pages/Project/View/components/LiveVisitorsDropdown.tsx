@@ -104,6 +104,21 @@ const LiveVisitorsDropdown = () => {
                 {t('dashboard.liveVisitors')}
               </Text>
 
+              <Link
+                className='ml-auto mr-2 text-xs font-medium text-blue-600 hover:underline dark:text-blue-400'
+                to={{
+                  search: (() => {
+                    const params = new URLSearchParams(location.search)
+                    params.set('tab', PROJECT_TABS.realtime)
+                    params.delete('psid')
+                    return params.toString()
+                  })(),
+                }}
+                onClick={() => setIsDropdownVisible(false)}
+              >
+                {t('realtime.openFull')}
+              </Link>
+
               <button
                 className='-m-1 rounded-md p-1 transition-colors hover:bg-gray-200 dark:hover:bg-slate-800'
                 type='button'

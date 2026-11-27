@@ -10,6 +10,7 @@ import {
   SunIcon,
   WarningIcon,
   GaugeIcon,
+  PulseIcon,
   ChartBarIcon,
   FunnelIcon,
   GearIcon,
@@ -59,7 +60,6 @@ import {
   PROJECT_TABS,
   TimeFormat,
   chartTypes,
-  isSelfhosted,
   tbPeriodPairsCompare,
   LS_IS_ACTIVE_COMPARE_KEY,
   TITLE_SUFFIX,
@@ -112,6 +112,7 @@ import {
 } from './ViewProject.helpers'
 
 const AskAIView = lazy(() => import('../tabs/AskAI'))
+const RealtimeView = lazy(() => import('../tabs/Realtime'))
 const CaptchaView = lazy(() => import('../tabs/Captcha/CaptchaView'))
 const ErrorsView = lazy(() => import('../tabs/Errors/ErrorsView'))
 const ExperimentsView = lazy(
@@ -746,6 +747,11 @@ const ViewProjectContent = () => {
         icon: ChartBarIcon,
       },
       {
+        id: PROJECT_TABS.realtime,
+        label: t('realtime.tab'),
+        icon: PulseIcon,
+      },
+      {
         id: PROJECT_TABS.seo,
         label: t('project.seo.title'),
         icon: MagnifyingGlassIcon,
@@ -817,19 +823,15 @@ const ViewProjectContent = () => {
         ]
       : []
 
-    const newTabs = (
-      isSelfhosted
-        ? [...baseTabs, ...adminTabs]
-        : [
-            ...baseTabs,
-            {
-              id: PROJECT_TABS.ai,
-              label: t('dashboard.askAi'),
-              icon: SparkleIcon,
-            },
-            ...adminTabs,
-          ]
-    ).filter((x) => !!x)
+    const newTabs = [
+      ...baseTabs,
+      {
+        id: PROJECT_TABS.ai,
+        label: t('dashboard.askAi'),
+        icon: SparkleIcon,
+      },
+      ...adminTabs,
+    ].filter((x) => !!x)
 
     if (projectQueryTabs && projectQueryTabs.length) {
       return _filter(newTabs, (tab) => _includes(projectQueryTabs, tab.id))
@@ -1566,6 +1568,9 @@ const ViewProjectContent = () => {
                           >
                             {activeTab === PROJECT_TABS.ai ? (
                               <AskAIView projectId={id} />
+                            ) : null}
+                            {activeTab === PROJECT_TABS.realtime ? (
+                              <RealtimeView projectId={id} />
                             ) : null}
                             {activeTab === PROJECT_TABS.traffic ? (
                               <TrafficView

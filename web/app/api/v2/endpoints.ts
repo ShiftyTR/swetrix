@@ -10,6 +10,9 @@ import {
   MetricSums,
   PagePropertyRow,
   PerformanceSummaryData,
+  RealtimeData,
+  RealtimeFilters,
+  RealtimeTimelineEvent,
   SeoBrandedTrafficData,
   SeoPositionsData,
   SeoStatusData,
@@ -288,6 +291,23 @@ export const getFunnelSessions = (
 
 export const getLiveVisitors = (pid: string, signal?: AbortSignal) =>
   fetchV2<LiveVisitorsData>(`projects/${pid}/live-visitors`, {}, signal)
+
+export const getRealtime = (
+  pid: string,
+  params: RealtimeFilters & { limit?: number } = {},
+  signal?: AbortSignal,
+) => fetchV2<RealtimeData>(`projects/${pid}/realtime`, params, signal)
+
+export const getRealtimeSession = (
+  pid: string,
+  sessionId: string,
+  signal?: AbortSignal,
+) =>
+  fetchV2<{ events: RealtimeTimelineEvent[] }>(
+    `projects/${pid}/realtime/sessions/${encodeURIComponent(sessionId)}`,
+    {},
+    signal,
+  )
 
 export const getDimensionValues = (
   pid: string,

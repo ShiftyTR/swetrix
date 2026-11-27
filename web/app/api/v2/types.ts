@@ -198,4 +198,79 @@ export interface LiveVisitorsData {
   visitors: LiveVisitor[]
 }
 
+export interface RealtimeVisitor {
+  sessionId: string
+  profile: string | null
+  country: string | null
+  region: string | null
+  city: string | null
+  device: string | null
+  browser: string | null
+  osName: string | null
+  currentPage: string | null
+  currentTitle: string | null
+  entryPage: string | null
+  source: string | null
+  medium: string | null
+  campaign: string | null
+  pageviews: number
+  events: number
+  firstSeen: string
+  lastSeen: string
+  isActive: boolean
+}
+
+export interface RealtimeFeedItem {
+  created: string
+  type: 'pageview' | 'custom_event'
+  page: string | null
+  eventName: string | null
+  country: string | null
+  city: string | null
+  device: string | null
+  browser: string | null
+  sessionId: string
+}
+
+export interface RealtimeData {
+  activeNow: number
+  last30: number
+  perMinute: { minute: string; pageviews: number; visitors: number }[]
+  topPages: {
+    page: string
+    pageTitle: string | null
+    visitors: number
+    views: number
+  }[]
+  topCountries: { country: string; visitors: number }[]
+  topCities: { city: string; country: string | null; visitors: number }[]
+  topSources: { source: string; visitors: number }[]
+  topMediums: { medium: string; visitors: number }[]
+  topCampaigns: { campaign: string; visitors: number }[]
+  topEvents: { name: string; count: number; visitors: number }[]
+  devices: { device: string; visitors: number }[]
+  visitors: RealtimeVisitor[]
+  hasMoreVisitors: boolean
+  feed: RealtimeFeedItem[]
+}
+
+export interface RealtimeTimelineEvent {
+  created: string
+  type: 'pageview' | 'custom_event'
+  page: string | null
+  pageTitle: string | null
+  eventName: string | null
+}
+
+export type RealtimeFilterKey =
+  | 'country'
+  | 'page'
+  | 'source'
+  | 'medium'
+  | 'campaign'
+  | 'device'
+  | 'event'
+
+export type RealtimeFilters = Partial<Record<RealtimeFilterKey, string>>
+
 export type DimensionValues = string[] | { name: string; version: string }[]

@@ -33,6 +33,10 @@ import {
   V2FunnelQueryDto,
   V2FunnelSessionsQueryDto,
 } from '../dto/project.dto'
+import {
+  RealtimeQueryDto,
+  RealtimeSessionParamsDto,
+} from '../dto/realtime.dto'
 import { V2ProjectParamsDto } from '../dto/v2-base.dto'
 import { SeoV2Service } from '../seo-v2.service'
 
@@ -131,6 +135,57 @@ export class ProjectV2Controller {
     )
 
     return this.analyticsV2Service.getLiveVisitors(pid)
+  }
+
+  @Get('realtime')
+  @Auth(true, true)
+  @ApiKeyAccess('analytics:read', 'params', 'pid')
+  @ApiOperation({
+    summary: 'Realtime overview',
+    description:
+      'Active visitors, per-minute activity, top pages, locations, sources, campaigns, events, devices, a visitor list and the latest events for the last 30 minutes. Supports filters.',
+  })
+  async getRealtime(
+    @Param() { pid }: V2ProjectParamsDto,
+    @Query() query: RealtimeQueryDto,
+    @CurrentUserId() uid: string,
+    @Headers() headers: { 'x-password'?: string },
+  ) {
+    this.logger.log(`pid: ${pid}`, 'GET /v2/projects/:pid/realtime')
+
+    await this.analyticsV2Service.assertReadAccess(
+      pid,
+      uid,
+      headers['x-password'],
+    )
+
+    return this.analyticsV2Service.getRealtime(pid, query)
+  }
+
+  @Get('realtime/sessions/:sessionId')
+  @Auth(true, true)
+  @ApiKeyAccess('analytics:read', 'params', 'pid')
+  @ApiOperation({
+    summary: 'Realtime visitor timeline',
+    description: 'Pageviews and custom events of one visitor session (last 24h).',
+  })
+  async getRealtimeSession(
+    @Param() { pid, sessionId }: RealtimeSessionParamsDto,
+    @CurrentUserId() uid: string,
+    @Headers() headers: { 'x-password'?: string },
+  ) {
+    this.logger.log(
+      `pid: ${pid}`,
+      'GET /v2/projects/:pid/realtime/sessions/:sessionId',
+    )
+
+    await this.analyticsV2Service.assertReadAccess(
+      pid,
+      uid,
+      headers['x-password'],
+    )
+
+    return this.analyticsV2Service.getRealtimeSession(pid, sessionId)
   }
 
   @Get('dimensions')

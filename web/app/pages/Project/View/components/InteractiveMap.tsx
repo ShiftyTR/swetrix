@@ -87,7 +87,8 @@ const InteractiveMapCore = ({
 
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const isTrafficTab = activeTab === PROJECT_TABS.traffic
+  const isTrafficTab =
+    activeTab === PROJECT_TABS.traffic || activeTab === PROJECT_TABS.realtime
   const isErrorsTab = activeTab === PROJECT_TABS.errors
   const isPerformanceTab = activeTab === PROJECT_TABS.performance
   const isGeoDataLoading =

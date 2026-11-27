@@ -139,6 +139,10 @@ export class UserService {
       clickhouse_settings: { mutations_sync: '2' },
     })
     await clickhouse.command({
+      query: 'ALTER TABLE ai_chat DELETE WHERE userId = {userId:String}',
+      query_params: { userId },
+    })
+    await clickhouse.command({
       query: `ALTER TABLE user DELETE WHERE id = {id:FixedString(36)}`,
       query_params: { id: userId },
     })

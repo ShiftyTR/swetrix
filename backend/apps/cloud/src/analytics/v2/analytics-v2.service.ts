@@ -49,6 +49,11 @@ import { renameEntityKeys, renameEntityList } from './mappers/entity.mapper'
 import { mapTrafficSummary, V1TrafficSummary } from './mappers/summary.mapper'
 import { envelope, V2Envelope } from './mappers/envelope'
 import {
+  REALTIME_DEFAULT_VISITORS,
+  REALTIME_MAX_VISITORS,
+  RealtimeQueryDto,
+} from './dto/realtime.dto'
+import {
   V2_DEFAULT_PERIOD,
   V2BaseQueryDto,
   V2BreakdownDto,
@@ -56,6 +61,8 @@ import {
 } from './dto/v2-base.dto'
 
 dayjs.extend(utc)
+
+const REALTIME_WINDOW_MINUTES = 30
 
 type EventsAllTimeType =
   | 'outbound'
@@ -1929,6 +1936,309 @@ export class AnalyticsV2Service {
       { count, visitors: renameEntityList(data) },
       { pid, windowMinutes: ONLINE_VISITORS_WINDOW_MINUTES },
     )
+  }
+
+  /**
+   * Google Analytics style "Realtime" overview: who is on the site, where they
+   * come from, what they are viewing and what just happened.
+   */
+  async getRealtime(
+    pid: string,
+    filters: RealtimeQueryDto = {},
+  ): Promise<V2Envelope<Record<string, unknown>>> {
+    const now = dayjs.utc()
+    const fmt = (d: dayjs.Dayjs) => d.format('YYYY-MM-DD HH:mm:ss')
+    const since = fmt(now.subtract(REALTIME_WINDOW_MINUTES, 'minute'))
+    const activeSince = now.subtract(ONLINE_VISITORS_WINDOW_MINUTES, 'minute')
+    const limit = Math.min(
+      Math.max(Number(filters.limit) || REALTIME_DEFAULT_VISITORS, 1),
+      REALTIME_MAX_VISITORS,
+    )
+
+    const sourceExpr = `ifNull(nullIf(so, ''), ifNull(nullIf(ref, ''), ''))`
+    const rawWhere = `
+      pid = {pid:FixedString(12)}
+        AND type IN ('pageview', 'custom_event')
+        AND created >= {since:DateTime}
+        AND psid IS NOT NULL
+        AND psid != 0
+    `
+
+    // Row level filters (apply to every event), and session level filters
+    // (keep every event of the sessions that match the condition).
+    const params: Record<string, unknown> = {
+      pid,
+      since,
+      activeSince: fmt(activeSince),
+      limit,
+    }
+    const conditions: string[] = []
+    const sessionMatches: string[] = []
+
+    if (filters.country) {
+      conditions.push('cc = {fCountry:String}')
+      params.fCountry = filters.country.toUpperCase()
+    }
+    if (filters.page !== undefined) {
+      conditions.push('pg = {fPage:String}')
+      params.fPage = filters.page
+    }
+    if (filters.device) {
+      conditions.push('dv = {fDevice:String}')
+      params.fDevice = filters.device
+    }
+    if (filters.source !== undefined) {
+      sessionMatches.push(`type = 'pageview' AND ${sourceExpr} = {fSource:String}`)
+      params.fSource = filters.source
+    }
+    if (filters.medium) {
+      sessionMatches.push(`type = 'pageview' AND me = {fMedium:String}`)
+      params.fMedium = filters.medium
+    }
+    if (filters.campaign) {
+      sessionMatches.push(`type = 'pageview' AND ca = {fCampaign:String}`)
+      params.fCampaign = filters.campaign
+    }
+    if (filters.event) {
+      sessionMatches.push(
+        `type = 'custom_event' AND event_name = {fEvent:String}`,
+      )
+      params.fEvent = filters.event
+    }
+    for (const match of sessionMatches) {
+      conditions.push(
+        `psid IN (SELECT psid FROM events WHERE ${rawWhere} AND ${match})`,
+      )
+    }
+
+    const base = `
+      FROM events
+      WHERE ${rawWhere}
+      ${conditions.map((condition) => `AND ${condition}`).join('\n')}
+    `
+
+    const run = async <T = Record<string, unknown>>(
+      query: string,
+    ): Promise<T[]> => {
+      const result = await clickhouse.query({ query, query_params: params })
+      const { data } = await result.json<T>()
+      return data
+    }
+
+    const [
+      totals,
+      minutes,
+      topPages,
+      topCountries,
+      topCities,
+      topSources,
+      topMediums,
+      topCampaigns,
+      topEvents,
+      devices,
+      sessions,
+      feed,
+    ] = await Promise.all([
+      run<{ last30: number; activeNow: number }>(`
+        SELECT
+          uniqExact(psid) AS last30,
+          uniqExactIf(psid, created >= {activeSince:DateTime}) AS activeNow
+        ${base}
+      `),
+      run<{ minute: string; pageviews: number; visitors: number }>(`
+        SELECT
+          toStartOfMinute(created) AS minute,
+          countIf(type = 'pageview') AS pageviews,
+          uniqExact(psid) AS visitors
+        ${base}
+        GROUP BY minute
+        ORDER BY minute
+      `),
+      run(`
+        SELECT
+          pg AS page,
+          argMax(title, created) AS pageTitle,
+          uniqExact(psid) AS visitors,
+          count() AS views
+        ${base} AND type = 'pageview' AND pg IS NOT NULL
+        GROUP BY pg
+        ORDER BY visitors DESC, views DESC
+        LIMIT 10
+      `),
+      run(`
+        SELECT cc AS country, uniqExact(psid) AS visitors
+        ${base} AND cc IS NOT NULL
+        GROUP BY cc
+        ORDER BY visitors DESC
+        LIMIT 250
+      `),
+      run(`
+        SELECT ct AS city, any(cc) AS country, uniqExact(psid) AS visitors
+        ${base} AND ct IS NOT NULL AND ct != ''
+        GROUP BY ct
+        ORDER BY visitors DESC
+        LIMIT 10
+      `),
+      run(`
+        SELECT ${sourceExpr} AS source, uniqExact(psid) AS visitors
+        ${base} AND type = 'pageview'
+        GROUP BY source
+        ORDER BY visitors DESC
+        LIMIT 10
+      `),
+      run(`
+        SELECT me AS medium, uniqExact(psid) AS visitors
+        ${base} AND type = 'pageview' AND me IS NOT NULL AND me != ''
+        GROUP BY me
+        ORDER BY visitors DESC
+        LIMIT 10
+      `),
+      run(`
+        SELECT ca AS campaign, uniqExact(psid) AS visitors
+        ${base} AND type = 'pageview' AND ca IS NOT NULL AND ca != ''
+        GROUP BY ca
+        ORDER BY visitors DESC
+        LIMIT 10
+      `),
+      run(`
+        SELECT event_name AS name, count() AS count, uniqExact(psid) AS visitors
+        ${base} AND type = 'custom_event' AND event_name IS NOT NULL
+        GROUP BY event_name
+        ORDER BY count DESC
+        LIMIT 10
+      `),
+      run(`
+        SELECT dv AS device, uniqExact(psid) AS visitors
+        ${base} AND dv IS NOT NULL
+        GROUP BY dv
+        ORDER BY visitors DESC
+      `),
+      run<Record<string, unknown>>(`
+        SELECT
+          toString(psid) AS sessionId,
+          argMax(profileId, created) AS profile,
+          argMax(cc, created) AS country,
+          argMax(rg, created) AS region,
+          argMax(ct, created) AS city,
+          argMax(dv, created) AS device,
+          argMax(br, created) AS browser,
+          argMax(os, created) AS osName,
+          argMaxIf(pg, created, type = 'pageview') AS currentPage,
+          argMaxIf(title, created, type = 'pageview') AS currentTitle,
+          argMinIf(pg, created, type = 'pageview') AS entryPage,
+          argMinIf(${sourceExpr}, created, type = 'pageview') AS source,
+          argMinIf(me, created, type = 'pageview') AS medium,
+          argMinIf(ca, created, type = 'pageview') AS campaign,
+          countIf(type = 'pageview') AS pageviews,
+          countIf(type = 'custom_event') AS events,
+          min(created) AS firstSeen,
+          max(created) AS lastSeen
+        ${base}
+        GROUP BY psid
+        ORDER BY lastSeen DESC
+        LIMIT {limit:UInt16}
+      `),
+      run(`
+        SELECT
+          created,
+          type,
+          pg AS page,
+          event_name AS eventName,
+          cc AS country,
+          ct AS city,
+          dv AS device,
+          br AS browser,
+          toString(psid) AS sessionId
+        ${base}
+        ORDER BY created DESC
+        LIMIT 50
+      `),
+    ])
+
+    // Fill the per-minute series so the chart always has one bar per minute.
+    const byMinute = new Map<number, { pageviews: number; visitors: number }>()
+    for (const row of minutes) {
+      byMinute.set(dayjs.utc(row.minute).valueOf(), {
+        pageviews: Number(row.pageviews),
+        visitors: Number(row.visitors),
+      })
+    }
+    const currentMinute = now.startOf('minute')
+    const perMinute = Array.from({ length: REALTIME_WINDOW_MINUTES }, (_, i) => {
+      const minute = currentMinute.subtract(
+        REALTIME_WINDOW_MINUTES - 1 - i,
+        'minute',
+      )
+      const stats = byMinute.get(minute.valueOf())
+      return {
+        minute: minute.toISOString(),
+        pageviews: stats?.pageviews ?? 0,
+        visitors: stats?.visitors ?? 0,
+      }
+    })
+
+    const visitors = sessions.map((session) => ({
+      ...session,
+      isActive: dayjs.utc(session.lastSeen as string).isAfter(activeSince),
+    }))
+    const last30 = Number(totals[0]?.last30 ?? 0)
+
+    return envelope(
+      {
+        activeNow: Number(totals[0]?.activeNow ?? 0),
+        last30,
+        perMinute,
+        topPages,
+        topCountries,
+        topCities,
+        topSources,
+        topMediums,
+        topCampaigns,
+        topEvents,
+        devices,
+        visitors,
+        hasMoreVisitors: last30 > visitors.length,
+        feed,
+      },
+      {
+        pid,
+        windowMinutes: REALTIME_WINDOW_MINUTES,
+        activeWindowMinutes: ONLINE_VISITORS_WINDOW_MINUTES,
+      },
+    )
+  }
+
+  /** Chronological activity of one visitor (used for the realtime timeline). */
+  async getRealtimeSession(
+    pid: string,
+    sessionId: string,
+  ): Promise<V2Envelope<{ events: Record<string, unknown>[] }>> {
+    const since = dayjs
+      .utc()
+      .subtract(24, 'hour')
+      .format('YYYY-MM-DD HH:mm:ss')
+
+    const result = await clickhouse.query({
+      query: `
+        SELECT
+          created,
+          type,
+          pg AS page,
+          title AS pageTitle,
+          event_name AS eventName
+        FROM events
+        WHERE pid = {pid:FixedString(12)}
+          AND psid = {psid:UInt64}
+          AND type IN ('pageview', 'custom_event')
+          AND created >= {since:DateTime}
+        ORDER BY created ASC
+        LIMIT 200
+      `,
+      query_params: { pid, psid: sessionId, since },
+    })
+    const { data } = await result.json<Record<string, unknown>>()
+
+    return envelope({ events: data }, { pid, sessionId })
   }
 
   getDimensions(type: V2DataType): V2Envelope<{

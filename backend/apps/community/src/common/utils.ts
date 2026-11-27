@@ -90,7 +90,8 @@ export const deriveKey = (
     | 'access-token'
     | 'gsc-token'
     | 'ga4-token'
-    | 'api-key',
+    | 'api-key'
+    | 'instance-settings',
   length = 32,
 ) => {
   const base = Buffer.from(process.env.SECRET_KEY_BASE || '', 'utf8')
@@ -473,6 +474,13 @@ const deleteProjectClickhouse = async (id: string) => {
 
   await clickhouse.command({
     query,
+    query_params: {
+      id,
+    },
+  })
+
+  await clickhouse.command({
+    query: 'ALTER TABLE ai_chat DELETE WHERE projectId = {id:FixedString(12)}',
     query_params: {
       id,
     },

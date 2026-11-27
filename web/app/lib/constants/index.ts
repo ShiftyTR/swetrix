@@ -510,6 +510,7 @@ export const FUNNELS_PERIOD_PAIRS = [
 
 const SELFHOSTED_PROJECT_TABS = {
   traffic: 'traffic',
+  realtime: 'realtime',
   performance: 'performance',
   seo: 'seo',
   journeys: 'journeys',
@@ -522,10 +523,12 @@ const SELFHOSTED_PROJECT_TABS = {
   experiments: 'experiments',
   featureFlags: 'featureFlags',
   captcha: 'captcha',
+  ai: 'ai',
 } as const
 
 const PRODUCTION_PROJECT_TABS = {
   traffic: 'traffic',
+  realtime: 'realtime',
   performance: 'performance',
   seo: 'seo',
   profiles: 'profiles',
