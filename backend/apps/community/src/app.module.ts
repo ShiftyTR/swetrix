@@ -22,6 +22,7 @@ import { AppController } from './app.controller'
 import { isPrimaryNode } from './common/utils'
 import { MailerModule } from './mailer/mailer.module'
 import { DataImportModule } from './data-import/data-import.module'
+import { AiModule } from './ai/ai.module'
 
 const modules = [
   ConfigModule.forRoot({
@@ -86,6 +87,7 @@ const modules = [
   ApiKeyModule,
   TwoFactorAuthModule,
   DataImportModule,
+  AiModule,
 ]
 
 @Module({
